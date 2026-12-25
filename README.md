@@ -6,14 +6,55 @@
 
 在画布上写一个数字，观察卷积神经网络看到的 28 × 28 像素和十个类别的得分。切换到 UFO，输入时长、经纬度，查看随机森林对五个国家的预测。
 
+<a id="docker"></a>
+## 一条命令运行成品镜像
+
+[GitHub Packages 镜像](https://github.com/users/YumemoeNova/packages/container/package/machine-learning-web-app) · [v1.0.0 离线包](https://github.com/YumemoeNova/machine-learning-web-app/releases/tag/v1.0.0) · [构建和发布日志](https://github.com/YumemoeNova/machine-learning-web-app/actions/runs/51710583785) · [公开下载验证](https://github.com/YumemoeNova/machine-learning-web-app/actions/workflows/verify-public.yml)
+
+启动支持 Linux 容器的 Docker Desktop 或 Docker Engine，在 PowerShell、终端或命令提示符运行下方命令。首次运行会自动下载镜像。无需登录 GitHub、克隆仓库、安装 Python 或自行构建。
+
+```sh
+docker run --rm -p 127.0.0.1:8501:8501 ghcr.io/yumemoenova/machine-learning-web-app:v1.0.0
+```
+
+看到启动提示后，打开 **[http://127.0.0.1:8501](http://127.0.0.1:8501)**。先在画布上写一个数字，再点「目击报告 · UFO」，选择悉尼并点击「预测国家」。在终端按 Ctrl+C 停止。容器随后自动移除，下载好的镜像会保留。
+
+- 镜像内置两个 ONNX 模型。默认启动一个容器，同时运行 Streamlit 和 FastAPI，外部仅通过本机回环地址访问网页。
+- 如果 8501 已占用，将端口参数改成 `-p 127.0.0.1:18501:8501`，浏览器改用 http://127.0.0.1:18501 。
+- 如需演示 API，在镜像名之前另加 `-p 127.0.0.1:8000:8000`，再打开 [Swagger UI](http://127.0.0.1:8000/docs)。
+- 作业复现推荐固定的 `v1.0.0`。需要最新构建时将标签改成 `latest`，同时在 `docker run` 后加入 `--pull=always`。
+
+### 网络受限时使用离线镜像
+
+在可下载 GitHub Releases 的电脑上获取对应文件，拷到目标电脑，无需解压。校验文件与镜像包位于同一 [Release](https://github.com/YumemoeNova/machine-learning-web-app/releases/tag/v1.0.0)。
+
+| 电脑架构 | 镜像下载 | 在下载目录中执行 |
+| --- | --- | --- |
+| Intel / AMD 64 位 | [ml-web-amd64.tar.gz](https://github.com/YumemoeNova/machine-learning-web-app/releases/download/v1.0.0/ml-web-amd64.tar.gz) | `docker load -i ml-web-amd64.tar.gz` |
+| Apple 芯片 / ARM64 | [ml-web-arm64.tar.gz](https://github.com/YumemoeNova/machine-learning-web-app/releases/download/v1.0.0/ml-web-arm64.tar.gz) | `docker load -i ml-web-arm64.tar.gz` |
+
+导入后启动本地镜像，浏览器访问地址与上方相同。
+
+```sh
+docker run --pull never --rm -p 127.0.0.1:8501:8501 course-local:1
+```
+
+### 自动发布与验证
+
+主分支的构建配置、应用代码、依赖或模型更新后，[发布工作流](.github/workflows/docker.yml) 在原生 AMD64 和 ARM64 运行器上测试 Compose 和单容器启动方式。两边均成功后发布多架构 `latest` 和 `sha-<完整提交号>`。如需新版本，在新提交上创建 `v主版本.次版本.修订号` 格式的 Git 标签，将主分支与标签同时推送。若主分支已经推送，推送标签后从 Actions 手动运行主分支的 Docker Compose 工作流。版本发布会将离线镜像和 SHA-256 校验文件附到 GitHub Releases。
+
+[下载验证工作流](.github/workflows/verify-public.yml) 在发布工作流成功后自动匿名拉取最新镜像。也可手动指定版本，额外验证离线包下载、校验、导入和两种模型的接口。
+
+
+## 其他运行方式
+
 | 运行方式 | 页面与推理 | 适用场景 |
 | --- | --- | --- |
 | [GitHub Pages](https://yumemoenova.github.io/machine-learning-web-app/) | JavaScript 直接在浏览器内计算，无需安装依赖 | 在线试用、手机书写 |
-| [Docker Compose](#docker) | Streamlit 前端、FastAPI 与 Uvicorn 后端，使用 ONNX Runtime | 复现完整的前后端部署 |
+| [Docker Compose](#从源码构建并运行-docker-compose) | Streamlit 前端、FastAPI 与 Uvicorn 后端，使用 ONNX Runtime | 复现完整的前后端部署 |
 | Windows | 同一套 Python 应用，通过启动脚本运行 | 本机演示、调试 |
 
-<a id="docker"></a>
-## Docker
+## 从源码构建并运行 Docker Compose
 
 安装并启动 Docker Engine 和 Compose v2 后，在终端执行以下命令。首次构建需要联网，无需 GPU。
 
