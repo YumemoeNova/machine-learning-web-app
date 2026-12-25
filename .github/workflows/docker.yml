@@ -4,29 +4,133 @@ on:
     branches: [main]
     paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
+
 permissions:
   contents: read
+concurrency:
+  group: container-publish
+  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/yumemoenova/machine-learning-web-app
+
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Validate and build
+      - name: Find a release tag on this commit
+        id: version
+        run: |
+          tag=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Build and test the two-service Compose deployment
         run: |
           docker compose config --quiet
           docker compose build api
-      - name: Run the app
-        run: docker compose up -d --no-build --pull never --wait --wait-timeout 90
-      - name: Test both services
-        run: |
+          docker compose up -d --no-build --pull never --wait --wait-timeout 90
           curl -fsS http://127.0.0.1:8501/_stcore/health
           docker compose exec -T web python -B - < test_api.py
+          docker compose down
+      - name: Test the one-command deployment
+        run: |
+          docker run -d --name combined -p 127.0.0.1:8501:8501 course-local:1
+          curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:8501/_stcore/health
+          docker exec -i combined python -B - < test_api.py
+          docker stop combined
+          test "$(docker inspect -f '{{.State.ExitCode}}' combined)" = 0
+          docker rm combined
+      - name: Sign in to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish the tested architecture
+        run: |
+          docker tag course-local:1 "$IMAGE:sha-$GITHUB_SHA-${{ matrix.arch }}"
+          docker push "$IMAGE:sha-$GITHUB_SHA-${{ matrix.arch }}"
+      - name: Prepare the offline image
+        if: steps.version.outputs.tag != ''
+        run: |
+          docker save course-local:1 | gzip -1 > "ml-web-${{ matrix.arch }}.tar.gz"
+          sha256sum ml-web-*.tar.gz > "ml-web-${{ matrix.arch }}.sha256"
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.tag != ''
+        with:
+          name: offline-${{ matrix.arch }}
+          path: ml-web-*
+          compression-level: 0
+          retention-days: 1
       - name: Show diagnostics
         if: failure()
-        run: docker compose logs --tail 60
-      - name: Stop containers
+        run: |
+          docker compose logs --tail 60
+          docker logs combined || true
+      - name: Clean up
         if: always()
-        run: docker compose down
+        run: |
+          docker compose down
+          docker rm -f combined || true
+          docker logout ghcr.io
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+      contents: read
+    steps:
+      - name: Publish the multi-platform manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          tags=(-t "$IMAGE:latest" -t "$IMAGE:sha-$GITHUB_SHA")
+          if [[ -n "$VERSION" ]]; then tags+=(-t "$IMAGE:$VERSION"); fi
+          docker buildx imagetools create "${tags[@]}" \
+            "$IMAGE:sha-$GITHUB_SHA-amd64" "$IMAGE:sha-$GITHUB_SHA-arm64"
+          docker buildx imagetools inspect "$IMAGE:latest"
+
+  release:
+    needs: [build, publish]
+    if: needs.build.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: offline-*
+          merge-multiple: true
+      - name: Attach both offline Docker images to this repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          sha256sum -c ml-web-*.sha256
+          echo "Download the archive for your CPU (amd64 for Intel/AMD, arm64 for Apple Silicon). Load it with docker load -i FILE.tar.gz and run the command below." > notes.md
+          echo >> notes.md
+          echo '    docker run --rm -p 127.0.0.1:8501:8501 course-local:1' >> notes.md
+          echo >> notes.md
+          echo 'Open http://127.0.0.1:8501 in your browser. Press Ctrl+C to stop.' >> notes.md
+          if ! gh release view "$VERSION" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$VERSION" -R "$GITHUB_REPOSITORY" --verify-tag --title "MNIST & UFO · $VERSION" --notes-file notes.md ml-web-*
+          fi

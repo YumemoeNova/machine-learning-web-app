@@ -8,3 +8,4 @@
 !models/*.onnx
 !.streamlit/
 !.streamlit/config.toml
+!run.py
