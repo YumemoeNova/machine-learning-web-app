@@ -1,4 +1,42 @@
-# 本地预测实验室 · MNIST 与 UFO
+# 预测实验室 · MNIST 与 UFO
+
+[在线手写数字识别](https://yumemoenova.github.io/machine-learning-web-app/) · [UFO 目击地预测](https://yumemoenova.github.io/machine-learning-web-app/#ufo) · [Docker 构建与测试记录](https://github.com/YumemoeNova/machine-learning-web-app/actions/workflows/docker.yml)
+
+[![Docker Compose](https://github.com/YumemoeNova/machine-learning-web-app/actions/workflows/docker.yml/badge.svg)](https://github.com/YumemoeNova/machine-learning-web-app/actions/workflows/docker.yml)
+
+在画布上写一个数字，观察卷积神经网络看到的 28 × 28 像素和十个类别的得分。切换到 UFO，输入时长、经纬度，查看随机森林对五个国家的预测。
+
+| 运行方式 | 页面与推理 | 适用场景 |
+| --- | --- | --- |
+| [GitHub Pages](https://yumemoenova.github.io/machine-learning-web-app/) | JavaScript 直接在浏览器内计算，无需安装依赖 | 在线试用、手机书写 |
+| [Docker Compose](#docker) | Streamlit 前端、FastAPI 与 Uvicorn 后端，使用 ONNX Runtime | 复现完整的前后端部署 |
+| Windows | 同一套 Python 应用，通过启动脚本运行 | 本机演示、调试 |
+
+<a id="docker"></a>
+## Docker
+
+安装并启动 Docker Engine 和 Compose v2 后，在终端执行以下命令。首次构建需要联网，无需 GPU。
+
+```sh
+git clone https://github.com/YumemoeNova/machine-learning-web-app.git
+cd machine-learning-web-app
+docker compose build api
+docker compose up -d --no-build --pull never --wait
+docker compose ps
+```
+
+打开 [Streamlit](http://127.0.0.1:8501) 或 [FastAPI 交互文档](http://127.0.0.1:8000/docs)。默认仅绑定本机端口。如端口已被原生应用占用，可先关闭原生服务，或按下方第 11–12 步改用备用端口。
+
+在 Bash 中运行 `docker compose exec -T web python -B - < test_api.py`。在 PowerShell 中运行 `Get-Content -Raw test_api.py | docker compose exec -T web python -B -`。测试从前端容器调用后端，覆盖两个模型和异常输入。使用 `docker compose down` 停止并移除容器。仓库中的 [GitHub Actions 工作流](.github/workflows/docker.yml) 也会自动完成构建、启动、测试和清理。
+
+## GitHub Pages
+
+公开网站从 main 分支的 `docs/` 发布。画布支持鼠标、触控、撤销和清空。网页仅下载静态文件，笔迹和坐标留在浏览器中，不依赖用户电脑上的服务。两个版本共用训练权重。网页按面积缩小笔迹，Python 版使用 Lanczos 重采样，边缘像素和预测分数可能略有差异。
+
+[export_web.py](export_web.py) 从固定结构的 ONNX 模型提取卷积权重和森林节点。若重新训练，在训练环境中执行 `python export_web.py`，一并提交 `models/` 与 `docs/` 中更新的模型文件。修改网络结构时需同步更新导出器和 [浏览器推理代码](docs/model.js)。本地预览可运行 `python -m http.server 8080 --bind 127.0.0.1 --directory docs` 并访问 http://127.0.0.1:8080 。
+
+## Windows 本地部署
+
 
 在 Windows 上双击 `start.cmd`，打开 [本地页面](http://127.0.0.1:8501)。同一页面有两个标签页。服务已运行时直接打开网址即可。双击 `stop.cmd` 可停止本目录启动的服务，也可在启动窗口按 Ctrl+C。
 
@@ -6,7 +44,7 @@
 - **目击报告**　选取城市或输入秒数、纬度、经度。点击「预测国家」。选择悉尼应出现澳大利亚，选择伦敦应出现英国。
 - **接口文档**　[Swagger UI](http://127.0.0.1:8000/docs) 可交互测试，[健康检查](http://127.0.0.1:8000/health) 确认两个模型均已加载。
 
-项目自带模型和本机运行环境，日常使用无需联网、GPU 或重新训练。原始课程仓库只用于读取数据。迁移到另一台 Windows 电脑时跳过 `.venv`，安装 Python 3.12 后运行 `start.cmd`，首次会联网安装 `requirements.txt`。不要复制本机虚拟环境到其他电脑。
+仓库包含两个已训练模型。安装 Python 3.12 后运行 `start.cmd`，首次启动会创建独立的 `.venv` 并联网安装依赖。安装完成后可离线推理。原始课程仓库仅在重训 UFO 时需要，也可以通过 UFO_CSV 指向单独的数据文件。
 
 ## 按课程顺序复现
 
@@ -94,6 +132,7 @@ Remove-Item Env:API_URL
 
 打开 http://127.0.0.1:18501 进行演示。可用 `docker compose logs --tail 30` 查看最近日志。结束后在同一窗口运行 `docker compose down`，如无需复用镜像可执行 `docker image rm course-local:1`。不指定端口变量时使用 8000 和 8501，应先停止原生服务。
 
+<a id="results"></a>
 ## 实验结果
 
 ### MNIST
