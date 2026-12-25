@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>预测实验室 · MNIST & UFO</title>
+  <meta name="description" content="手写数字识别与 UFO 目击地分类。在浏览器中体验卷积网络和随机森林，使用 Docker Compose 本地复现。">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="mark.svg">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap line">
+  <a class="brand" href="./"><img src="mark.svg" width="35" height="35" alt="">预测实验室</a>
+  <nav>
+    <a href="https://github.com/YumemoeNova/machine-learning-web-app#docker">Docker 部署</a>
+    <a class="repo" href="https://github.com/YumemoeNova/machine-learning-web-app">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</div></header>
+<main class="wrap">
+  <div class="line intro">
+    <div><h1 id="title">手写数字识别</h1><p id="subtitle">用鼠标或手指写下一个数字，抬笔后自动识别。</p></div>
+    <div class="switch" aria-label="选择实验" role="group">
+      <button id="digits" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm10-10 4 4"/></svg>MNIST</button>
+      <button id="ufo" aria-pressed="false"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="10" ry="4"/><path d="M6 10a6 6 0 0 1 12 0M7 19l-1 2m6-2v2m5-2 1 2"/></svg>UFO</button>
+    </div>
+  </div>
+  <div class="station">
+    <section id="pad">
+      <div class="line"><h2>手写画布</h2><span class="tag" id="mode">示例笔迹</span></div>
+      <div class="paper">
+        <div class="corners"></div>
+        <canvas id="ink" width="420" height="420" aria-label="手写画布，直接书写即可替换示例"></canvas>
+        <span id="hint">直接书写即可替换示例</span>
+      </div>
+      <div class="line tools">
+        <button id="sample"><svg viewBox="0 0 24 24"><path d="M4 6h3c5 0 5 12 10 12h4m-3-3 3 3-3 3M4 18h3q2 0 3-3m4-6q1-3 3-3h4m-3-3 3 3-3 3"/></svg>换个示例</button>
+        <button id="undo"><svg viewBox="0 0 24 24"><path d="m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12h-3"/></svg>撤销</button>
+        <button id="clear"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>清空</button>
+      </div>
+    </section>
+    <section id="record" hidden>
+      <div class="line"><h2>目击记录</h2><span class="tag">NUFORC</span></div>
+      <form id="sighting">
+        <fieldset><legend>示例城市</legend><div id="cities"></div></fieldset>
+        <label>持续时间（秒）<input required type="number" step="any" id="seconds" min="1" max="60" value="20"></label>
+        <label>纬度（南纬为负）<input required type="number" step="any" id="lat" min="-90" max="90"></label>
+        <label>经度（西经为负）<input required type="number" step="any" id="lon" min="-180" max="180"></label>
+        <button type="submit">预测国家 <span>→</span></button>
+      </form>
+    </section>
+    <section id="output">
+      <div class="line"><h2>预测结果</h2><span class="model" id="model">卷积神经网络 · CNN</span></div>
+      <div class="summary line">
+        <div role="status"><strong id="winner">—</strong><span id="confidence"></span></div>
+        <figure><canvas id="input" width="28" height="28"></canvas><figcaption>28 × 28 输入</figcaption></figure>
+      </div>
+      <div class="line label"><h3>各类别得分</h3><span id="state">正在加载模型…</span></div>
+      <div id="bars"></div>
+      <p id="note" hidden>只在这五个国家中分类。其他地区的坐标也会被归入其中一类。得分不代表目击事件的真实性。</p>
+    </section>
+  </div>
+  <footer class="line"><span>模型在浏览器中运行，笔迹和坐标不会上传。</span><a href="https://github.com/YumemoeNova/machine-learning-web-app#results">查看训练与评估 ↗</a></footer>
+</main>
+</body></html>
