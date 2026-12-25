@@ -1,0 +1,60 @@
+name: Verify public Docker downloads
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version to test
+        required: true
+        default: v1.0.0
+  workflow_run:
+    workflows: ["Docker Compose"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+jobs:
+  anonymous:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pull and run without registry credentials
+        env:
+          VERSION: ${{ inputs.version || 'latest' }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          [[ "$VERSION" == latest || "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          export DOCKER_CONFIG=$(mktemp -d)
+          image="ghcr.io/yumemoenova/machine-learning-web-app:$VERSION"
+          docker pull "$image"
+          test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$ARCH"
+          docker run -d --name demo -p 127.0.0.1:8501:8501 "$image"
+          curl --retry 25 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:8501/_stcore/health
+          docker exec -i demo python -B - < test_api.py
+          docker stop demo
+          docker rm demo
+          docker image rm "$image"
+      - name: Download, verify and run the release archive offline
+        if: github.event_name == 'workflow_dispatch' && inputs.version != 'latest'
+        env:
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          base="https://github.com/YumemoeNova/machine-learning-web-app/releases/download/$VERSION/ml-web-$ARCH"
+          for ext in sha256 tar.gz; do curl -fLsS --retry 3 -O "$base.$ext"; done
+          sha256sum -c "ml-web-$ARCH.sha256"
+          docker load -i "ml-web-$ARCH.tar.gz"
+          docker run --pull never -d --name offline -p 127.0.0.1:8501:8501 course-local:1
+          curl --retry 25 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:8501/_stcore/health
+          docker exec -i offline python -B - < test_api.py
+          docker stop offline

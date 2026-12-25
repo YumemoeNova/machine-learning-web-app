@@ -2,7 +2,14 @@ name: Docker Compose
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**.md']
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'compose.yaml'
+      - '*.py'
+      - 'requirements.txt'
+      - 'models/**'
+      - '.streamlit/config.toml'
   workflow_dispatch:
 
 permissions:
