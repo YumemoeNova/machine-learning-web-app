@@ -1,0 +1,10 @@
+*
+!requirements.txt
+!backend.py
+!inference.py
+!digits.py
+!streamlit_app.py
+!models/
+!models/*.onnx
+!.streamlit/
+!.streamlit/config.toml

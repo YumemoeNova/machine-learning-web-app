@@ -1,0 +1,32 @@
+name: Docker Compose
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate and build
+        run: |
+          docker compose config --quiet
+          docker compose build api
+      - name: Run the app
+        run: docker compose up -d --no-build --pull never --wait --wait-timeout 90
+      - name: Test both services
+        run: |
+          curl -fsS http://127.0.0.1:8501/_stcore/health
+          docker compose exec -T web python -B - < test_api.py
+      - name: Show diagnostics
+        if: failure()
+        run: docker compose logs --tail 60
+      - name: Stop containers
+        if: always()
+        run: docker compose down

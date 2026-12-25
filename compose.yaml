@@ -1,0 +1,29 @@
+name: course-local
+services:
+  api:
+    build: .
+    image: course-local:1
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+      - "127.0.0.1:${WEB_PORT:-8501}:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  web:
+    image: course-local:1
+    # Share the API's network namespace so both services can use local loopback.
+    network_mode: "service:api"
+    depends_on:
+      api:
+        condition: service_healthy
+        restart: true
+    command: ["python", "-m", "streamlit", "run", "streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+    environment:
+      API_URL: http://127.0.0.1:8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request as u; u.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=2); u.urlopen(os.environ['API_URL'] + '/health', timeout=2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

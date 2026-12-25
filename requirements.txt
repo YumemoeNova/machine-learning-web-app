@@ -1,0 +1,9 @@
+fastapi==0.129.2
+uvicorn==0.40.0
+python-multipart==0.0.37
+numpy==2.2.6
+onnxruntime==1.23.2
+pillow==11.3.0
+requests==2.34.2
+streamlit==1.57.0
+streamlit-drawable-canvas==0.9.3

@@ -1,0 +1,16 @@
+.venv/
+.train/
+.env*
+.streamlit/secrets.toml
+.ipynb_checkpoints/
+__pycache__/
+*.py[cod]
+*.log
+*.npz
+*.hdf5
+*.csv
+*.pkl
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
